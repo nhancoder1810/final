@@ -1,0 +1,82 @@
+# BraTS20 3D Segmentation: Baseline vs Contrastive Pretrain
+
+Complete pipeline for paper-style comparison on BraTS20:
+
+- Baseline 3D segmentation (train from scratch)
+- Contrastive pretraining (SimCLR-style, 3D)
+- Fine-tuning with pretrained encoder
+- Checkpointing (`best` + `last`)
+- Reproducibility (`seed`)
+- Qualitative exports (input/GT/pred comparison images)
+- Quantitative report (Dice/HD95 CSV + JSON summary)
+
+## 1) Setup
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## 2) Prepare BraTS20 data
+
+Expected structure (example):
+
+```text
+BraTS20/
+  MICCAI_BraTS2020_TrainingData/
+    BraTS20_Training_001/
+      BraTS20_Training_001_flair.nii.gz
+      BraTS20_Training_001_t1.nii.gz
+      BraTS20_Training_001_t1ce.nii.gz
+      BraTS20_Training_001_t2.nii.gz
+      BraTS20_Training_001_seg.nii.gz
+    ...
+```
+
+## 3) Configure experiments
+
+Edit paths in:
+
+- `configs\baseline.yaml`
+- `configs\pretrain_simclr.yaml`
+- `configs\finetune_from_pretrain.yaml`
+
+## 4) Run
+
+Pretrain encoder:
+
+```bash
+python scripts\run_pretrain.py --config configs\pretrain_simclr.yaml
+```
+
+Train baseline:
+
+```bash
+python scripts\run_train.py --config configs\baseline.yaml
+```
+
+Fine-tune from pretrained:
+
+```bash
+python scripts\run_finetune.py --config configs\finetune_from_pretrain.yaml
+```
+
+Evaluate and compare:
+
+```bash
+python scripts\run_compare.py --config configs\compare.yaml
+```
+
+## 5) Outputs
+
+- Checkpoints: `outputs\<exp_name>\checkpoints\`
+- Logs/metrics: `outputs\<exp_name>\logs\`
+- Comparison figures: `outputs\comparison\figures\`
+- Summary tables: `outputs\comparison\metrics_summary.csv`, `outputs\comparison\summary.json`
+
+## Notes for stronger pretrained performance
+
+- Use sufficient SSL epochs (e.g., 100-300) if compute allows.
+- Fine-tune with lower LR than baseline and optional encoder LR multiplier.
+- Match training budget by reporting performance vs epochs (or wall-time) to show faster convergence.
