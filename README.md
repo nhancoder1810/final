@@ -1,5 +1,11 @@
 # BraTS20 3D Segmentation: Baseline vs Contrastive Pretrain
 
+pip install gdown
+gdown 17zSUKeFJzTWh64OQz74ufzavdA0vl-Ps -O data.zip
+
+apt-get install p7zip-full
+7z x data.zip -o data -mmt=on
+
 Complete pipeline for paper-style comparison on BraTS20:
 
 - Baseline 3D segmentation (train from scratch)
