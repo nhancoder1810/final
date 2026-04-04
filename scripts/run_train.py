@@ -33,12 +33,14 @@ def main():
     dcfg = BratsConfig(
         data_root=cfg["data"]["train_root"],
         val_ratio=cfg["data"]["val_ratio"],
+        test_ratio=cfg["data"]["test_ratio"],
         seed=cfg["seed"],
         roi_size=tuple(cfg["data"]["roi_size"]),
         spacing=tuple(cfg["data"]["spacing"]),
         cache_rate=cfg["data"]["cache_rate"],
         num_workers=cfg["data"]["num_workers"],
         batch_size=cfg["train"]["batch_size"],
+        split_file=cfg["data"]["split_file"],
     )
     train_loader, val_loader = get_segmentation_loaders(dcfg)
 

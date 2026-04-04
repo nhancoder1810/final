@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.data.brats import BratsConfig, convert_brats_label_to_regions, get_segmentation_loaders
+from src.data.brats import BratsConfig, convert_brats_label_to_regions, get_segmentation_test_loader
 from src.models.networks import SegmentationModel
 from src.training.metrics import segmentation_metrics_from_logits
 from src.utils.config import load_config
@@ -46,14 +46,16 @@ def main():
     dcfg = BratsConfig(
         data_root=cfg["data"]["train_root"],
         val_ratio=cfg["data"]["val_ratio"],
+        test_ratio=cfg["data"]["test_ratio"],
         seed=cfg["seed"],
         roi_size=tuple(cfg["data"]["roi_size"]),
         spacing=tuple(cfg["data"]["spacing"]),
         cache_rate=cfg["data"]["cache_rate"],
         num_workers=cfg["data"]["num_workers"],
         batch_size=1,
+        split_file=cfg["data"]["split_file"],
     )
-    _, val_loader = get_segmentation_loaders(dcfg)
+    test_loader = get_segmentation_test_loader(dcfg)
 
     model_base = _load_model(
         SegmentationModel(
@@ -79,7 +81,7 @@ def main():
     rows = []
     fig_dir = ensure_dir(Path(cfg["output_dir"]) / "figures")
     with torch.no_grad():
-        for idx, batch in enumerate(val_loader):
+        for idx, batch in enumerate(test_loader):
             image = batch["image"].to(device)
             label = _label_to_region_tensor(batch["label"]).to(device)
             logits_base = model_base(image)
@@ -115,6 +117,7 @@ def main():
     df.to_csv(csv_path, index=False)
 
     summary = {
+        "evaluation_split": "test",
         "n_cases": int(len(df)),
         "baseline_dice_mean": float(df["base_dice_mean"].mean()),
         "pretrained_dice_mean": float(df["pre_dice_mean"].mean()),

@@ -10,6 +10,13 @@ Complete pipeline for paper-style comparison on BraTS20:
 - Qualitative exports (input/GT/pred comparison images)
 - Quantitative report (Dice/HD95 CSV + JSON summary)
 
+Data split policy (paper-style):
+
+- Fixed `train/val/test` split with seed
+- Split is persisted to JSON (`outputs\splits\...`)
+- Baseline/fine-tune select model on `val`
+- Final comparison reports only on independent `test`
+
 ## 1) Setup
 
 ```bash
@@ -41,6 +48,11 @@ Edit paths in:
 - `configs\baseline.yaml`
 - `configs\pretrain_simclr.yaml`
 - `configs\finetune_from_pretrain.yaml`
+
+Important fields in `data`:
+
+- `val_ratio` and `test_ratio` (e.g., `0.1` and `0.2`)
+- `split_file` (shared across all runs for exact reproducibility)
 
 ## 4) Run
 
@@ -74,6 +86,7 @@ python scripts\run_compare.py --config configs\compare.yaml
 - Logs/metrics: `outputs\<exp_name>\logs\`
 - Comparison figures: `outputs\comparison\figures\`
 - Summary tables: `outputs\comparison\metrics_summary.csv`, `outputs\comparison\summary.json`
+- Fixed split file: `outputs\splits\brats20_split_seed42.json`
 
 ## Notes for stronger pretrained performance
 

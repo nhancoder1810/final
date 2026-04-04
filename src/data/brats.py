@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 from monai.data import CacheDataset, DataLoader
@@ -30,12 +31,14 @@ MODALITIES = ("flair", "t1", "t1ce", "t2")
 class BratsConfig:
     data_root: str
     val_ratio: float
+    test_ratio: float
     seed: int
     roi_size: Tuple[int, int, int]
     spacing: Tuple[float, float, float]
     cache_rate: float
     num_workers: int
     batch_size: int
+    split_file: str
 
 
 def _collect_cases(data_root: str) -> List[Dict[str, str]]:
@@ -65,6 +68,59 @@ def _collect_cases(data_root: str) -> List[Dict[str, str]]:
 
 def _to_monai_item(case: Dict[str, str]) -> Dict[str, str | List[str]]:
     return {"id": case["id"], "image": [case[m] for m in MODALITIES], "label": case["seg"]}
+
+
+def _build_split(cases: List[Dict[str, str]], val_ratio: float, test_ratio: float, seed: int) -> Dict[str, List[str]]:
+    if val_ratio <= 0.0 or test_ratio <= 0.0:
+        raise ValueError("Both val_ratio and test_ratio must be > 0 for paper-style train/val/test split.")
+    if (val_ratio + test_ratio) >= 1.0:
+        raise ValueError("val_ratio + test_ratio must be < 1.0")
+
+    ids = [c["id"] for c in cases]
+    train_val_ids, test_ids = train_test_split(ids, test_size=test_ratio, random_state=seed, shuffle=True)
+    val_ratio_in_train_val = val_ratio / (1.0 - test_ratio)
+    train_ids, val_ids = train_test_split(
+        train_val_ids,
+        test_size=val_ratio_in_train_val,
+        random_state=seed,
+        shuffle=True,
+    )
+    return {"train": sorted(train_ids), "val": sorted(val_ids), "test": sorted(test_ids)}
+
+
+def _load_or_create_split(cases: List[Dict[str, str]], cfg: BratsConfig) -> Dict[str, List[str]]:
+    split_path = Path(cfg.split_file)
+    case_ids = {c["id"] for c in cases}
+
+    if split_path.exists():
+        with open(split_path, "r", encoding="utf-8") as f:
+            split = json.load(f)
+        for key in ("train", "val", "test"):
+            if key not in split:
+                raise ValueError(f"Split file missing key '{key}': {split_path}")
+            unknown = set(split[key]) - case_ids
+            if unknown:
+                raise ValueError(f"Split file contains unknown case ids: {sorted(list(unknown))[:5]}")
+        return split
+
+    split = _build_split(cases, cfg.val_ratio, cfg.test_ratio, cfg.seed)
+    split_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(split_path, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "seed": cfg.seed,
+                "val_ratio": cfg.val_ratio,
+                "test_ratio": cfg.test_ratio,
+                "n_cases": len(cases),
+                "train": split["train"],
+                "val": split["val"],
+                "test": split["test"],
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+        )
+    return split
 
 
 def _seg_train_transforms(cfg: BratsConfig):
@@ -102,7 +158,10 @@ def _seg_val_transforms(cfg: BratsConfig):
 
 def get_segmentation_loaders(cfg: BratsConfig):
     cases = _collect_cases(cfg.data_root)
-    train_cases, val_cases = train_test_split(cases, test_size=cfg.val_ratio, random_state=cfg.seed, shuffle=True)
+    split = _load_or_create_split(cases, cfg)
+    case_map = {c["id"]: c for c in cases}
+    train_cases = [case_map[i] for i in split["train"]]
+    val_cases = [case_map[i] for i in split["val"]]
     train_items = [_to_monai_item(c) for c in train_cases]
     val_items = [_to_monai_item(c) for c in val_cases]
 
@@ -123,6 +182,22 @@ def get_segmentation_loaders(cfg: BratsConfig):
     return train_loader, val_loader
 
 
+def get_segmentation_test_loader(cfg: BratsConfig):
+    cases = _collect_cases(cfg.data_root)
+    split = _load_or_create_split(cases, cfg)
+    case_map = {c["id"]: c for c in cases}
+    test_cases = [case_map[i] for i in split["test"]]
+    test_items = [_to_monai_item(c) for c in test_cases]
+
+    test_ds = CacheDataset(
+        data=test_items,
+        transform=_seg_val_transforms(cfg),
+        cache_rate=cfg.cache_rate,
+        num_workers=cfg.num_workers,
+    )
+    return DataLoader(test_ds, batch_size=1, shuffle=False, num_workers=cfg.num_workers, pin_memory=True)
+
+
 class BraTSSSLDataset(CacheDataset):
     pass
 
@@ -131,7 +206,10 @@ def get_ssl_loader(cfg: BratsConfig):
     from monai.transforms import RandAdjustContrastd, RandGaussianNoised
 
     cases = _collect_cases(cfg.data_root)
-    items = [{"id": c["id"], "image": [c[m] for m in MODALITIES]} for c in cases]
+    split = _load_or_create_split(cases, cfg)
+    case_map = {c["id"]: c for c in cases}
+    train_cases = [case_map[i] for i in split["train"]]
+    items = [{"id": c["id"], "image": [c[m] for m in MODALITIES]} for c in train_cases]
 
     base = [
         LoadImaged(keys=["image"]),

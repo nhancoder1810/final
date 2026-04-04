@@ -3,7 +3,9 @@ deterministic: true
 
 data:
   train_root: "D:\\datasets\\BraTS20\\MICCAI_BraTS2020_TrainingData"
-  val_ratio: 0.2
+  val_ratio: 0.1
+  test_ratio: 0.2
+  split_file: "outputs\\splits\\brats20_split_seed42.json"
   roi_size: [96, 96, 96]
   spacing: [1.0, 1.0, 1.0]
   cache_rate: 0.1
